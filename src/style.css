@@ -1,0 +1,110 @@
+:root {
+  color-scheme: light;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  font-family: "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  background: #f4efe6;
+  color: #2c2418;
+}
+#app {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 16px;
+}
+header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+h1 {
+  font-size: 20px;
+  margin: 0;
+}
+button {
+  font: inherit;
+  cursor: pointer;
+}
+.dial {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0;
+}
+.dial button {
+  border: 1px solid #b09b78;
+  background: #fffaf0;
+  border-radius: 6px;
+  padding: 6px 10px;
+}
+.dial button.active {
+  background: #2c2418;
+  color: #fffaf0;
+  border-color: #2c2418;
+}
+.board-row {
+  display: flex;
+  gap: 20px;
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+#board {
+  border: 1px solid #b09b78;
+  border-radius: 8px;
+  background: #e8c47a;
+  touch-action: none;
+  max-width: 100%;
+  height: auto;
+}
+aside {
+  flex: 1;
+  min-width: 280px;
+}
+h2 {
+  font-size: 16px;
+  margin: 0 0 8px;
+}
+#scoresheet {
+  background: #fffaf0;
+  border: 1px solid #b09b78;
+  border-radius: 8px;
+  padding: 10px;
+  max-height: 760px;
+  overflow: auto;
+  font-size: 13px;
+  line-height: 1.7;
+}
+.interval {
+  font-weight: 600;
+  margin-top: 8px;
+  padding: 4px 6px;
+  background: #efe3c8;
+  border-radius: 4px;
+}
+.pending-hint {
+  padding: 4px 6px;
+  background: #fde8e8;
+  border: 1px dashed #d23c2a;
+  border-radius: 4px;
+  margin-bottom: 6px;
+}
+.move-row {
+  font-variant-numeric: tabular-nums;
+}
+footer {
+  margin-top: 12px;
+  font-size: 13px;
+}
+#status {
+  color: #5b4632;
+}
+#toast {
+  color: #1c6b3c;
+  min-height: 1.5em;
+}
+.stream-controls button {
+  margin-right: 8px;
+}

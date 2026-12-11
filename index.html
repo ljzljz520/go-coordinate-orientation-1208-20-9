@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>棋谱收流器 · 多视向对照</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <main id="app">
+      <header>
+        <h1>棋谱收流器</h1>
+        <div class="stream-controls">
+          <button id="start-stream" type="button">开始收流</button>
+          <button id="reset-stream" type="button">重置</button>
+        </div>
+      </header>
+      <section id="dial-host" aria-label="视向转盘"></section>
+      <section class="board-row">
+        <canvas id="board" width="760" height="760"></canvas>
+        <aside>
+          <h2>人工记谱表</h2>
+          <div id="scoresheet"></div>
+        </aside>
+      </section>
+      <footer>
+        <div id="status">就绪</div>
+        <div id="toast" role="status"></div>
+      </footer>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
