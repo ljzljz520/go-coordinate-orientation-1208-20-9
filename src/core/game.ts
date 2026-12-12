@@ -30,6 +30,11 @@ export class Game {
   size = 19;
   readonly moves: Move[] = [];
   readonly comments: { atMove: number; text: string }[] = [];
+  /**
+   * 每次封盘的事实快照：下一手编号、闭合字节偏移（逐桌续读时由驱动层补）、
+   * 封盘那一刻生效的朝向——之后的朝向更正再怎么回改历史手，都不改这个快照。
+   */
+  readonly seals: { moveNumber: number; offset: number; orientation: OrientationCode }[] = [];
   private segments: Segment[] = [{ fromMove: 1, code: 'N', corrected: false }];
 
   get currentOrientation(): OrientationCode {
@@ -44,6 +49,12 @@ export class Game {
     return this.moves[this.moves.length - 1];
   }
 
+  /** 尚未被下一手揭晓的封盘手号（流末尾仍在等答案的那一局）。 */
+  get pendingSealMoveNumber(): number | null {
+    const last = this.seals[this.seals.length - 1];
+    return last && last.moveNumber > this.moves.length ? last.moveNumber : null;
+  }
+
   apply(event: ParseEvent): void {
     switch (event.type) {
       case 'header':
@@ -52,6 +63,18 @@ export class Game {
         if (this.moves.length > 0) throw new Error('SZ must arrive before any move');
         this.size = event.size;
         break;
+      case 'seal': {
+        const target = this.moves.length + 1;
+        if (this.pendingSealMoveNumber !== null) {
+          throw new Error(`SEAL already waiting for move ${this.pendingSealMoveNumber}`);
+        }
+        this.seals.push({
+          moveNumber: target,
+          offset: event.offset,
+          orientation: this.currentOrientation,
+        });
+        break;
+      }
       case 'orientation':
         if (event.correction) {
           const last = this.segments[this.segments.length - 1]!;

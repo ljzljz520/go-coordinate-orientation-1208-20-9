@@ -1,14 +1,17 @@
 import { Game } from './core/game';
-import type { OrientationCode } from './core/orientation';
-import { KifuParser } from './core/parser';
+import { applyOrientation, type OrientationCode, type Point } from './core/orientation';
+import { KifuParser, type ParseEvent } from './core/parser';
+import { PollRoom, type PollResult } from './core/poll';
 import { createBoard, type Board, type Ctx2D, type Hit } from './ui/board';
 import { createDial } from './ui/dial';
+import { createPollPanel, type PollPanelState } from './ui/poll-panel';
 import { renderScoreSheet } from './ui/scoresheet';
-import fixtureText from './fixtures/corner-fights.kifu?raw';
+import fixtureText from './fixtures/poll-round.kifu?raw';
 
 const CHUNK_SIZE = 41;
 const CORRECTION_HOLD_MS = 900;
 const TICK_MS = 90;
+const TABLE_ID = 'desk-demo';
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -35,6 +38,10 @@ export function startApp(root: HTMLElement): void {
     toastEl.textContent = text;
   };
 
+  let poll = new PollRoom({ size: game.size });
+  let result: PollResult | null = null;
+  let myPick: Point | null = null;
+
   const board: Board = createBoard({
     game,
     ctx,
@@ -46,7 +53,43 @@ export function startApp(root: HTMLElement): void {
       void navigator.clipboard?.writeText(text).catch(() => undefined);
       toast(`已复制交点 ${text}`);
     },
+    onTap(hit: Hit) {
+      castVote(hit);
+    },
   });
+
+  const panel = createPollPanel(game.size);
+  const panelHost = root.querySelector<HTMLElement>('#poll-host')!;
+  panelHost.appendChild(panel.element);
+
+  function renderPanel(): void {
+    const phase = result ? 'revealed' : poll.sealed ? 'sealed' : 'open';
+    const state: PollPanelState = {
+      phase,
+      sealedMoveNumber: poll.sealedMoveNumber,
+      sealOrientation: game.seals.find((s) => s.moveNumber === poll.sealedMoveNumber)?.orientation ?? null,
+      myPick,
+      result,
+      lateRejected: poll.lateCount,
+    };
+    panel.render(state);
+  }
+
+  function castVote(hit: Hit): void {
+    const ticket = poll.cast({
+      tableId: TABLE_ID,
+      view: board.viewOrientation,
+      screen: applyOrientation(board.viewOrientation, hit.real, game.size),
+      arrivalOffset: parser.bytesConsumed,
+    });
+    if (!ticket) {
+      toast('封盘已生效，晚票单列，不计入本手成绩');
+    } else {
+      myPick = ticket.real;
+      toast(`已下注实盘交点 ${hit.realLabel}（视向 ${board.viewOrientation}）`);
+    }
+    renderPanel();
+  }
 
   const dial = createDial((code: OrientationCode) => {
     const t0 = performance.now();
@@ -75,6 +118,28 @@ export function startApp(root: HTMLElement): void {
   });
 
   let streaming = false;
+  function handleEvent(ev: ParseEvent): void {
+    game.apply(ev);
+    if (ev.type === 'size') {
+      poll = new PollRoom({ size: game.size });
+      result = null;
+      myPick = null;
+    }
+    if (ev.type === 'seal') {
+      poll.markSeal(game.pendingSealMoveNumber ?? game.moveCount + 1, ev.offset);
+      toast(`主持人封盘 · 第 ${poll.sealedMoveNumber} 手竞猜截止`);
+      renderPanel();
+    } else if (ev.type === 'move' && poll.sealed && result === null) {
+      const sealedNumber = poll.sealedMoveNumber!;
+      if (game.moveCount === sealedNumber) {
+        const seal = game.seals.find((s) => s.moveNumber === sealedNumber)!;
+        result = poll.settle(seal.orientation, ev.coord ? game.lastMove!.real : null);
+        toast(`第 ${sealedNumber} 手揭晓 · 成绩已汇出`);
+        renderPanel();
+      }
+    }
+  }
+
   async function stream(): Promise<void> {
     if (streaming) return;
     streaming = true;
@@ -91,9 +156,10 @@ export function startApp(root: HTMLElement): void {
     let received = 0;
     for (const piece of pieces) {
       received += piece.length;
-      for (const ev of parser.feed(piece)) game.apply(ev);
+      for (const ev of parser.feed(piece)) handleEvent(ev);
       board.render();
       sheet();
+      renderPanel();
       const holding = parser.pending && parser.pendingText.trimStart().startsWith('OR');
       say(
         parser.pending
@@ -104,6 +170,7 @@ export function startApp(root: HTMLElement): void {
     }
     parser.end();
     sheet();
+    renderPanel();
     say(`收流完成 · 共 ${game.moveCount} 手 · 当前朝向 ${game.currentOrientation}`);
   }
 
@@ -114,4 +181,5 @@ export function startApp(root: HTMLElement): void {
 
   board.render();
   sheet();
+  renderPanel();
 }

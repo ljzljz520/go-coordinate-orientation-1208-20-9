@@ -88,4 +88,34 @@ describe('流式解析器', () => {
     const ev = p.feed('KIFU/1\n;W[]');
     expect(ev[1]).toEqual({ type: 'move', color: 'W', coord: null });
   });
+
+  it('封盘令牌带闭合字节偏移，且可逐字节拆分', () => {
+    const p = new KifuParser();
+    p.feed('KIFU/1\nSZ[19]\n;B[pd]\n');
+    expect(p.feed('S')).toEqual([]);
+    expect(p.feed('EA')).toEqual([]);
+    const ev = p.feed('L\n;W[dd]');
+    expect(ev[0]!.type).toBe('seal');
+    expect((ev[0] as { offset: number }).offset).toBe('KIFU/1\nSZ[19]\n;B[pd]\nSEAL'.length);
+    expect(ev[1]).toMatchObject({ type: 'move', color: 'W' });
+  });
+
+  it('封盘偏移是流绝对位置，与切块方式无关（含 64K 缓冲压缩）', () => {
+    const head = `KIFU/1\nSZ[19]\n${'C[x]\n'.repeat(20000)}SEAL\n`;
+    const whole = new KifuParser();
+    let wholeOffset = -1;
+    for (const ev of whole.feed(head)) if (ev.type === 'seal') wholeOffset = ev.offset;
+    whole.end();
+
+    const chunked = new KifuParser();
+    let chunkedOffset = -1;
+    for (let i = 0; i < head.length; i += 4096) {
+      for (const ev of chunked.feed(head.slice(i, i + 4096))) {
+        if (ev.type === 'seal') chunkedOffset = ev.offset;
+      }
+    }
+    chunked.end();
+    expect(chunkedOffset).toBe(wholeOffset);
+    expect(wholeOffset).toBe(head.indexOf('SEAL') + 4);
+  });
 });

@@ -35,6 +35,8 @@ export interface BoardOptions {
   padding?: number;
   view?: OrientationCode;
   onCopy?: (hit: Hit) => void;
+  /** 普通点按（非拖拽）命中交点时触发，供观众竞猜投票；与复制回调并存。 */
+  onTap?: (hit: Hit) => void;
 }
 
 export interface Board {
@@ -155,7 +157,10 @@ export function createBoard(opts: BoardOptions): Board {
       down = null;
       if (!was || was.moved) return null;
       const hit = hitTest(x, y);
-      if (hit) opts.onCopy?.(hit);
+      if (hit) {
+        opts.onCopy?.(hit);
+        opts.onTap?.(hit);
+      }
       return hit;
     },
   };

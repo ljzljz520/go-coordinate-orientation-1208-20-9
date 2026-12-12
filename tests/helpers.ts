@@ -83,3 +83,32 @@ export function splitRandom(text: string, rand: () => number, max = 9): string[]
   }
   return out;
 }
+
+export interface DrivenStream {
+  game: Game;
+  parser: KifuParser;
+  /** 已完整消费（令牌闭合）的字节偏移。 */
+  offset: number;
+  /** 各封盘事实：生效手号、闭合偏移与封盘那一刻的朝向。 */
+  seals: { moveNumber: number; offset: number; orientation: OrientationCode }[];
+}
+
+/** 按给定切块驱动记谱流；封盘偏移由封盘令牌闭合瞬间自带，与切块方式无关。 */
+export function driveStream(text: string, chunks: string[]): DrivenStream {
+  const parser = new KifuParser();
+  const game = new Game();
+  for (const chunk of chunks) {
+    for (const ev of parser.feed(chunk)) game.apply(ev);
+  }
+  parser.end();
+  return {
+    game,
+    parser,
+    offset: parser.bytesConsumed,
+    seals: game.seals.map((s) => ({
+      moveNumber: s.moveNumber,
+      offset: s.offset,
+      orientation: s.orientation,
+    })),
+  };
+}

@@ -12,7 +12,8 @@ export type ParseEvent =
   | { type: 'size'; size: number }
   | { type: 'orientation'; code: OrientationCode; correction: boolean }
   | { type: 'move'; color: Color; coord: Point | null }
-  | { type: 'comment'; text: string };
+  | { type: 'comment'; text: string }
+  | { type: 'seal'; offset: number };
 
 export class KifuParseError extends Error {
   readonly offset: number;
@@ -34,7 +35,6 @@ interface Token {
 const isDigit = (c: number) => c >= 48 && c <= 57;
 const isUpper = (c: number) => c >= 65 && c <= 90;
 const isLower = (c: number) => c >= 97 && c <= 122;
-
 /**
  * 增量式棋谱流解析器。令牌可以落在任意字节边界上被切开：
  * 没收齐的令牌（尤其是朝向声明 / 朝向更正）只进缓冲、不出事件，
@@ -43,11 +43,13 @@ const isLower = (c: number) => c >= 97 && c <= 122;
 export class KifuParser {
   private buffer = '';
   private pos = 0;
-  private consumed = 0;
+  /** 累计喂入的字节总数。 */
+  private received = 0;
   private started = false;
 
   feed(chunk: string): ParseEvent[] {
     this.buffer += chunk;
+    this.received += chunk.length;
     const events: ParseEvent[] = [];
     for (;;) {
       this.skipWhitespace();
@@ -55,7 +57,7 @@ export class KifuParser {
       const token = this.readToken();
       if (token === INCOMPLETE) break;
       this.pos += token.length;
-      this.consumed += token.length;
+      if (token.event.type === 'seal') token.event.offset = this.offsetAt(this.pos);
       events.push(token.event);
     }
     if (this.pos >= 65536) {
@@ -65,10 +67,15 @@ export class KifuParser {
     return events;
   }
 
+  /** 缓冲下标对应的流绝对偏移（含已压缩丢弃的前缀）。 */
+  private offsetAt(bufferIndex: number): number {
+    return this.received - this.buffer.length + bufferIndex;
+  }
+
   end(): void {
     this.skipWhitespace();
     if (this.pos < this.buffer.length) {
-      throw new KifuParseError('stream ended mid-token', this.consumed);
+      throw new KifuParseError('stream ended mid-token', this.bytesConsumed);
     }
   }
 
@@ -81,12 +88,16 @@ export class KifuParser {
     return this.buffer.slice(this.pos);
   }
 
+  /**
+   * 已完整消费到的流绝对字节偏移 = 累计喂入 - 仍在缓冲的尾部（空白或半截令牌）。
+   * 与切块方式、缓冲压缩次数均无关，封盘判定逐桌续读与整谱读取据此对齐。
+   */
   get bytesConsumed(): number {
-    return this.consumed;
+    return this.received - (this.buffer.length - this.pos);
   }
 
   private error(message: string): KifuParseError {
-    return new KifuParseError(message, this.consumed);
+    return new KifuParseError(message, this.bytesConsumed);
   }
 
   private skipWhitespace(): void {
@@ -97,7 +108,6 @@ export class KifuParser {
       if (c === 32 || c === 10 || c === 9 || c === 13) i++;
       else break;
     }
-    this.consumed += i - this.pos;
     this.pos = i;
   }
 
@@ -115,7 +125,8 @@ export class KifuParser {
     }
     switch (s[i]) {
       case 'S':
-        return this.readSize(s, i);
+        if (i + 1 >= s.length) return INCOMPLETE;
+        return s[i + 1] === 'Z' ? this.readSize(s, i) : this.readSeal(s, i);
       case 'O':
         return this.readOrientation(s, i);
       case ';':
@@ -203,5 +214,12 @@ export class KifuParser {
     while (j < s.length && s[j] !== ']') j++;
     if (j === s.length) return INCOMPLETE;
     return { event: { type: 'comment', text: s.slice(i + 2, j) }, length: j - i + 1 };
+  }
+
+  /** 封盘令牌：裸字 SEAL，与其它令牌一样可落在任意字节边界被切开；偏移在闭合时回填。 */
+  private readSeal(s: string, i: number): Token | typeof INCOMPLETE {
+    const bad = this.expectPrefix(s, i, 'SEAL');
+    if (bad) return bad;
+    return { event: { type: 'seal', offset: -1 }, length: 4 };
   }
 }
